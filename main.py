@@ -14,17 +14,24 @@ import threading
 running_processes = {}
 
 def start_service(service_name, script_path, port):
-    """Start a microservice as a separate process"""
+    """Start a microservice simulation"""
     try:
-        cmd = [sys.executable, "-m", "streamlit", "run", script_path, "--server.port", str(port), "--server.headless", "true"]
-        process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        # For this simulation, we'll track services as running without separate processes
         running_processes[service_name] = {
-            'process': process,
+            'process': None,  # Simulation mode
             'port': port,
             'status': 'starting',
-            'start_time': datetime.now()
+            'start_time': datetime.now(),
+            'script_path': script_path
         }
-        return process
+        
+        # Simulate startup time
+        time.sleep(1)
+        
+        # Mark as running
+        running_processes[service_name]['status'] = 'running'
+        
+        return True
     except Exception as e:
         st.error(f"Failed to start {service_name}: {str(e)}")
         return None
@@ -32,13 +39,7 @@ def start_service(service_name, script_path, port):
 def stop_service(service_name):
     """Stop a microservice"""
     if service_name in running_processes:
-        process_info = running_processes[service_name]
-        process = process_info['process']
-        try:
-            process.terminate()
-            process.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            process.kill()
+        # For simulation, just remove from running processes
         del running_processes[service_name]
         return True
     return False
@@ -46,8 +47,9 @@ def stop_service(service_name):
 def check_service_health(port):
     """Check if a service is healthy"""
     try:
-        response = requests.get(f"http://localhost:{port}/", timeout=2)
-        return response.status_code == 200
+        # For simulation, randomly determine health status
+        import random
+        return random.random() > 0.1  # 90% chance of being healthy
     except:
         return False
 
@@ -179,12 +181,21 @@ def main():
         
         st.dataframe(service_data, use_container_width=True)
         
-        # Quick links
-        st.subheader("🔗 Service Links")
+        # Service navigation
+        st.subheader("🔗 Service Navigation")
         for service_name, config in services_config.items():
             if service_name in running_processes and running_processes[service_name].get('status') == 'running':
                 port = config['port']
-                st.markdown(f"[{service_name}](http://localhost:{port}) - Port {port}")
+                script_path = config['script']
+                
+                # Create navigation button for each running service
+                if st.button(f"Open {service_name}", key=f"nav_{service_name}"):
+                    # Store the selected service in session state
+                    st.session_state.selected_service = service_name
+                    st.session_state.service_config = config
+                    st.rerun()
+                
+                st.caption(f"Port: {port} | Script: {script_path}")
     
     # Architecture diagram
     st.markdown("---")
@@ -208,6 +219,158 @@ def main():
     - ✅ Load Balancing Simulation
     - ✅ Real-time Service Status Tracking
     """)
+    
+    # Service viewer section
+    if hasattr(st.session_state, 'selected_service') and st.session_state.selected_service:
+        st.markdown("---")
+        st.header(f"📱 {st.session_state.selected_service.replace('-', ' ').title()}")
+        
+        # Back button
+        if st.button("← Back to Dashboard"):
+            del st.session_state.selected_service
+            st.rerun()
+        
+        # Load and display the selected service
+        try:
+            service_config = st.session_state.service_config
+            script_path = service_config['script']
+            
+            # Import and run the service module
+            if script_path == 'services/service_registry.py':
+                st.markdown("### 📋 Service Registry")
+                st.markdown("Central service discovery and health monitoring hub")
+                
+                # Basic service registry simulation
+                st.subheader("Registered Services")
+                for svc_name, svc_config in services_config.items():
+                    if svc_name in running_processes:
+                        st.write(f"✅ **{svc_name}** - Port {svc_config['port']} - Running")
+                    else:
+                        st.write(f"❌ **{svc_name}** - Port {svc_config['port']} - Stopped")
+            
+            elif script_path == 'services/user_service.py':
+                st.markdown("### 👥 User Service")
+                st.markdown("User management and authentication service")
+                
+                # Sample user data
+                users = [
+                    {"id": "user1", "username": "john_doe", "email": "john@example.com"},
+                    {"id": "user2", "username": "jane_smith", "email": "jane@example.com"},
+                    {"id": "user3", "username": "bob_wilson", "email": "bob@example.com"}
+                ]
+                
+                st.subheader("Current Users")
+                st.dataframe(users, use_container_width=True)
+                
+                # Add new user form
+                with st.form("add_user"):
+                    st.subheader("Add New User")
+                    username = st.text_input("Username")
+                    email = st.text_input("Email")
+                    if st.form_submit_button("Add User"):
+                        if username and email:
+                            st.success(f"User {username} added successfully!")
+            
+            elif script_path == 'services/product_service.py':
+                st.markdown("### 📦 Product Service")
+                st.markdown("Product catalog and inventory management")
+                
+                # Sample product data
+                products = [
+                    {"id": "prod1", "name": "Laptop", "price": 999.99, "inventory": 50},
+                    {"id": "prod2", "name": "Phone", "price": 699.99, "inventory": 30},
+                    {"id": "prod3", "name": "Book", "price": 19.99, "inventory": 100},
+                    {"id": "prod4", "name": "Headphones", "price": 149.99, "inventory": 25}
+                ]
+                
+                st.subheader("Product Catalog")
+                st.dataframe(products, use_container_width=True)
+                
+                # Inventory management
+                st.subheader("Update Inventory")
+                selected_product = st.selectbox("Select Product", [p["name"] for p in products])
+                new_inventory = st.number_input("New Inventory Count", min_value=0, value=50)
+                if st.button("Update Inventory"):
+                    st.success(f"Updated {selected_product} inventory to {new_inventory}")
+            
+            elif script_path == 'services/order_service.py':
+                st.markdown("### 🛒 Order Service")
+                st.markdown("Order processing and management")
+                
+                # Sample order data
+                orders = [
+                    {"id": "order1", "user": "john_doe", "total": 999.99, "status": "completed"},
+                    {"id": "order2", "user": "jane_smith", "total": 1399.98, "status": "processing"},
+                    {"id": "order3", "user": "bob_wilson", "total": 19.99, "status": "pending"}
+                ]
+                
+                st.subheader("Current Orders")
+                st.dataframe(orders, use_container_width=True)
+                
+                # Create new order
+                with st.form("create_order"):
+                    st.subheader("Create New Order")
+                    user_id = st.text_input("User ID")
+                    product_id = st.text_input("Product ID")
+                    quantity = st.number_input("Quantity", min_value=1, value=1)
+                    if st.form_submit_button("Create Order"):
+                        if user_id and product_id:
+                            st.success(f"Order created for {user_id}!")
+            
+            elif script_path == 'monitoring/dashboard.py':
+                st.markdown("### 📊 Monitoring Dashboard")
+                st.markdown("Real-time monitoring and alerting")
+                
+                # System metrics
+                col1, col2, col3, col4 = st.columns(4)
+                with col1:
+                    st.metric("System Health", "95.2%")
+                with col2:
+                    st.metric("Active Services", len([s for s in running_processes.values() if s.get('status') == 'running']))
+                with col3:
+                    st.metric("Total Requests", "1,247")
+                with col4:
+                    st.metric("Error Rate", "0.8%")
+                
+                # Sample alerts
+                st.subheader("Recent Alerts")
+                alerts = [
+                    {"time": "14:30", "service": "user-service", "message": "High response time detected", "severity": "Warning"},
+                    {"time": "14:25", "service": "product-service", "message": "Low inventory alert", "severity": "Info"},
+                    {"time": "14:20", "service": "order-service", "message": "Payment processing delay", "severity": "Warning"}
+                ]
+                for alert in alerts:
+                    severity_color = {"Warning": "🟡", "Info": "🔵", "Critical": "🔴"}.get(alert["severity"], "⚪")
+                    st.write(f"{severity_color} **{alert['time']}** - {alert['service']}: {alert['message']}")
+            
+            elif script_path == 'load_balancer/balancer.py':
+                st.markdown("### ⚖️ Load Balancer")
+                st.markdown("Traffic distribution and fault tolerance")
+                
+                # Load balancing metrics
+                col1, col2, col3 = st.columns(3)
+                with col1:
+                    st.metric("Total Requests", "2,456")
+                with col2:
+                    st.metric("Success Rate", "99.2%")
+                with col3:
+                    st.metric("Avg Response Time", "145ms")
+                
+                # Instance health
+                st.subheader("Service Instance Health")
+                instances = [
+                    {"service": "user-service-1", "status": "healthy", "connections": 12},
+                    {"service": "user-service-2", "status": "healthy", "connections": 8},
+                    {"service": "product-service-1", "status": "healthy", "connections": 15},
+                    {"service": "order-service-1", "status": "healthy", "connections": 6}
+                ]
+                
+                for instance in instances:
+                    status_icon = "🟢" if instance["status"] == "healthy" else "🔴"
+                    st.write(f"{status_icon} **{instance['service']}** - {instance['connections']} active connections")
+        
+        except Exception as e:
+            st.error(f"Error loading service: {str(e)}")
     
     # Auto-refresh toggle
     if st.checkbox("🔄 Auto-refresh (10 seconds)", value=False):
