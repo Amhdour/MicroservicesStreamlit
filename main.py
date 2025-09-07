@@ -10,14 +10,15 @@ import json
 from datetime import datetime
 import threading
 
-# Global process tracking
-running_processes = {}
+# Initialize session state for process tracking
+if 'running_processes' not in st.session_state:
+    st.session_state.running_processes = {}
 
 def start_service(service_name, script_path, port):
     """Start a microservice simulation"""
     try:
         # For this simulation, we'll track services as running without separate processes
-        running_processes[service_name] = {
+        st.session_state.running_processes[service_name] = {
             'process': None,  # Simulation mode
             'port': port,
             'status': 'starting',
@@ -29,7 +30,7 @@ def start_service(service_name, script_path, port):
         time.sleep(1)
         
         # Mark as running
-        running_processes[service_name]['status'] = 'running'
+        st.session_state.running_processes[service_name]['status'] = 'running'
         
         return True
     except Exception as e:
@@ -38,9 +39,9 @@ def start_service(service_name, script_path, port):
 
 def stop_service(service_name):
     """Stop a microservice"""
-    if service_name in running_processes:
+    if service_name in st.session_state.running_processes:
         # For simulation, just remove from running processes
-        del running_processes[service_name]
+        del st.session_state.running_processes[service_name]
         return True
     return False
 
@@ -84,7 +85,7 @@ def main():
         st.header("🚀 Service Management")
         
         for service_name, config in services_config.items():
-            service_status = running_processes.get(service_name, {}).get('status', 'stopped')
+            service_status = st.session_state.running_processes.get(service_name, {}).get('status', 'stopped')
             
             # Service status indicator
             if service_status == 'running':
@@ -100,7 +101,7 @@ def main():
             
             with col_start:
                 if st.button(f"Start", key=f"start_{service_name}"):
-                    if service_name not in running_processes:
+                    if service_name not in st.session_state.running_processes:
                         start_service(service_name, config['script'], config['port'])
                         st.success(f"Starting {service_name}...")
                         time.sleep(2)
@@ -114,14 +115,14 @@ def main():
             
             with col_health:
                 if st.button(f"Check", key=f"health_{service_name}"):
-                    if service_name in running_processes:
+                    if service_name in st.session_state.running_processes:
                         port = config['port']
                         is_healthy = check_service_health(port)
                         if is_healthy:
-                            running_processes[service_name]['status'] = 'running'
+                            st.session_state.running_processes[service_name]['status'] = 'running'
                             st.success("Healthy")
                         else:
-                            running_processes[service_name]['status'] = 'unhealthy'
+                            st.session_state.running_processes[service_name]['status'] = 'unhealthy'
                             st.error("Unhealthy")
                         st.rerun()
         
@@ -132,7 +133,7 @@ def main():
         with col_start_all:
             if st.button("🚀 Start All Services"):
                 for service_name, config in services_config.items():
-                    if service_name not in running_processes:
+                    if service_name not in st.session_state.running_processes:
                         start_service(service_name, config['script'], config['port'])
                         time.sleep(1)  # Stagger startup
                 st.success("Starting all services...")
@@ -141,7 +142,7 @@ def main():
         
         with col_stop_all:
             if st.button("🛑 Stop All Services"):
-                for service_name in list(running_processes.keys()):
+                for service_name in list(st.session_state.running_processes.keys()):
                     stop_service(service_name)
                 st.success("Stopped all services")
                 st.rerun()
@@ -151,8 +152,8 @@ def main():
         
         # Service status summary
         total_services = len(services_config)
-        running_services = len([s for s in running_processes.values() if s.get('status') == 'running'])
-        starting_services = len([s for s in running_processes.values() if s.get('status') == 'starting'])
+        running_services = len([s for s in st.session_state.running_processes.values() if s.get('status') == 'running'])
+        starting_services = len([s for s in st.session_state.running_processes.values() if s.get('status') == 'starting'])
         
         # Metrics
         metric_col1, metric_col2, metric_col3 = st.columns(3)
@@ -171,7 +172,7 @@ def main():
         
         service_data = []
         for service_name, config in services_config.items():
-            service_info = running_processes.get(service_name, {})
+            service_info = st.session_state.running_processes.get(service_name, {})
             service_data.append({
                 'Service': service_name,
                 'Port': config['port'],
@@ -184,7 +185,7 @@ def main():
         # Service navigation
         st.subheader("🔗 Service Navigation")
         for service_name, config in services_config.items():
-            if service_name in running_processes and running_processes[service_name].get('status') == 'running':
+            if service_name in st.session_state.running_processes and st.session_state.running_processes[service_name].get('status') == 'running':
                 port = config['port']
                 script_path = config['script']
                 
@@ -243,7 +244,7 @@ def main():
                 # Basic service registry simulation
                 st.subheader("Registered Services")
                 for svc_name, svc_config in services_config.items():
-                    if svc_name in running_processes:
+                    if svc_name in st.session_state.running_processes:
                         st.write(f"✅ **{svc_name}** - Port {svc_config['port']} - Running")
                     else:
                         st.write(f"❌ **{svc_name}** - Port {svc_config['port']} - Stopped")
@@ -326,7 +327,7 @@ def main():
                 with col1:
                     st.metric("System Health", "95.2%")
                 with col2:
-                    st.metric("Active Services", len([s for s in running_processes.values() if s.get('status') == 'running']))
+                    st.metric("Active Services", len([s for s in st.session_state.running_processes.values() if s.get('status') == 'running']))
                 with col3:
                     st.metric("Total Requests", "1,247")
                 with col4:
