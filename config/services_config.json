@@ -1,0 +1,379 @@
+{
+  "microservices": {
+    "service-registry": {
+      "name": "Service Registry",
+      "port": 5001,
+      "description": "Central service discovery and health monitoring",
+      "endpoints": [
+        "GET /services - List all registered services",
+        "POST /register - Register a new service",
+        "DELETE /services/{id} - Deregister a service",
+        "GET /health/{id} - Check service health"
+      ],
+      "dependencies": [],
+      "health_check": {
+        "endpoint": "/",
+        "interval": 30,
+        "timeout": 5
+      }
+    },
+    "user-service": {
+      "name": "User Service", 
+      "port": 5002,
+      "description": "User management and authentication service",
+      "endpoints": [
+        "GET /users - List all users",
+        "GET /users/{id} - Get user by ID",
+        "POST /users - Create new user",
+        "PUT /users/{id} - Update user",
+        "DELETE /users/{id} - Delete user"
+      ],
+      "dependencies": [
+        "service-registry"
+      ],
+      "health_check": {
+        "endpoint": "/health",
+        "interval": 30,
+        "timeout": 5
+      },
+      "circuit_breaker": {
+        "failure_threshold": 5,
+        "recovery_timeout": 30
+      }
+    },
+    "product-service": {
+      "name": "Product Service",
+      "port": 5003,
+      "description": "Product catalog and inventory management",
+      "endpoints": [
+        "GET /products - List all products",
+        "GET /products/{id} - Get product by ID",
+        "POST /products - Create new product",
+        "PUT /products/{id} - Update product",
+        "PUT /products/{id}/inventory - Update inventory",
+        "GET /products/search - Search products",
+        "GET /products/{id}/availability - Check availability"
+      ],
+      "dependencies": [
+        "service-registry"
+      ],
+      "health_check": {
+        "endpoint": "/health",
+        "interval": 30,
+        "timeout": 5
+      },
+      "circuit_breaker": {
+        "failure_threshold": 5,
+        "recovery_timeout": 30
+      }
+    },
+    "order-service": {
+      "name": "Order Service",
+      "port": 5004,
+      "description": "Order processing and management with external service integration",
+      "endpoints": [
+        "GET /orders - List all orders",
+        "GET /orders/{id} - Get order by ID",
+        "POST /orders - Create new order",
+        "PUT /orders/{id}/status - Update order status",
+        "GET /orders/analytics - Get order analytics",
+        "GET /orders/user/{user_id} - Get orders by user"
+      ],
+      "dependencies": [
+        "service-registry",
+        "user-service",
+        "product-service"
+      ],
+      "health_check": {
+        "endpoint": "/health",
+        "interval": 30,
+        "timeout": 5
+      },
+      "circuit_breaker": {
+        "failure_threshold": 3,
+        "recovery_timeout": 60
+      }
+    },
+    "monitoring-dashboard": {
+      "name": "Monitoring Dashboard",
+      "port": 5005,
+      "description": "Real-time monitoring and alerting system",
+      "endpoints": [
+        "GET /metrics - Get system metrics",
+        "GET /health - Get health status",
+        "GET /alerts - List active alerts",
+        "POST /alerts/acknowledge - Acknowledge alert"
+      ],
+      "dependencies": [
+        "service-registry"
+      ],
+      "health_check": {
+        "endpoint": "/health", 
+        "interval": 60,
+        "timeout": 10
+      }
+    },
+    "load-balancer": {
+      "name": "Load Balancer",
+      "port": 5006,
+      "description": "Traffic distribution and fault tolerance",
+      "endpoints": [
+        "GET /instances - List service instances",
+        "POST /route - Route request to service instance",
+        "GET /health - Load balancer health",
+        "GET /stats - Load balancing statistics"
+      ],
+      "dependencies": [
+        "service-registry"
+      ],
+      "health_check": {
+        "endpoint": "/health",
+        "interval": 30,
+        "timeout": 5
+      }
+    },
+    "health-checker": {
+      "name": "Health Checker",
+      "port": 5010,
+      "description": "Automated health monitoring service",
+      "endpoints": [
+        "GET /health - Health checker status",
+        "POST /check - Trigger health check",
+        "GET /results - Get health check results"
+      ],
+      "dependencies": [
+        "service-registry"
+      ],
+      "health_check": {
+        "endpoint": "/health",
+        "interval": 60,
+        "timeout": 10
+      }
+    }
+  },
+  "system_configuration": {
+    "default_timeout": 30,
+    "default_retry_attempts": 3,
+    "health_check_interval": 30,
+    "service_discovery_ttl": 300,
+    "circuit_breaker": {
+      "default_failure_threshold": 5,
+      "default_recovery_timeout": 30,
+      "default_request_timeout": 10
+    },
+    "load_balancing": {
+      "default_strategy": "round_robin",
+      "health_check_interval": 30,
+      "unhealthy_threshold": 3
+    },
+    "monitoring": {
+      "metrics_retention_days": 30,
+      "alert_cooldown_minutes": 5,
+      "log_retention_days": 7
+    }
+  },
+  "communication_patterns": {
+    "request_response": {
+      "description": "Synchronous request-response communication",
+      "timeout": 30,
+      "retry_policy": {
+        "max_attempts": 3,
+        "backoff_multiplier": 2,
+        "base_delay": 1
+      }
+    },
+    "event_driven": {
+      "description": "Asynchronous event-driven communication",
+      "topics": [
+        "user.created",
+        "user.updated",
+        "user.deleted",
+        "product.created",
+        "product.updated", 
+        "product.inventory_changed",
+        "order.created",
+        "order.updated",
+        "order.completed",
+        "order.cancelled",
+        "system.alert",
+        "health.check"
+      ],
+      "message_ttl": 3600
+    },
+    "saga": {
+      "description": "Distributed transaction coordination",
+      "timeout": 300,
+      "compensation_timeout": 60
+    }
+  },
+  "service_mesh": {
+    "security": {
+      "mutual_tls": false,
+      "service_to_service_auth": false,
+      "api_key_required": false
+    },
+    "observability": {
+      "distributed_tracing": true,
+      "metrics_collection": true,
+      "log_aggregation": true
+    },
+    "traffic_management": {
+      "rate_limiting": {
+        "enabled": true,
+        "default_limit": 1000,
+        "window": 3600
+      },
+      "load_balancing": {
+        "algorithm": "round_robin",
+        "health_checks": true
+      }
+    }
+  },
+  "deployment": {
+    "environment": "simulation",
+    "scaling": {
+      "auto_scaling": false,
+      "min_instances": 1,
+      "max_instances": 3
+    },
+    "resource_limits": {
+      "cpu_limit": "500m",
+      "memory_limit": "512Mi",
+      "disk_limit": "1Gi"
+    }
+  },
+  "fault_tolerance": {
+    "patterns": [
+      "circuit_breaker",
+      "retry",
+      "timeout",
+      "bulkhead",
+      "rate_limiting"
+    ],
+    "chaos_engineering": {
+      "enabled": true,
+      "failure_injection_rate": 0.05,
+      "latency_injection_rate": 0.10
+    }
+  },
+  "service_instances": {
+    "user-service": [
+      {
+        "id": "user-service-1",
+        "host": "localhost",
+        "port": 5002,
+        "weight": 1,
+        "primary": true
+      },
+      {
+        "id": "user-service-2", 
+        "host": "localhost",
+        "port": 5007,
+        "weight": 1,
+        "primary": false
+      }
+    ],
+    "product-service": [
+      {
+        "id": "product-service-1",
+        "host": "localhost", 
+        "port": 5003,
+        "weight": 1,
+        "primary": true
+      },
+      {
+        "id": "product-service-2",
+        "host": "localhost",
+        "port": 5008,
+        "weight": 2,
+        "primary": false
+      }
+    ],
+    "order-service": [
+      {
+        "id": "order-service-1",
+        "host": "localhost",
+        "port": 5004,
+        "weight": 1,
+        "primary": true
+      },
+      {
+        "id": "order-service-2",
+        "host": "localhost", 
+        "port": 5009,
+        "weight": 1,
+        "primary": false
+      }
+    ]
+  },
+  "monitoring_thresholds": {
+    "response_time": {
+      "warning": 1000,
+      "critical": 5000
+    },
+    "error_rate": {
+      "warning": 5,
+      "critical": 10
+    },
+    "availability": {
+      "warning": 95,
+      "critical": 90
+    },
+    "memory_usage": {
+      "warning": 80,
+      "critical": 95
+    },
+    "cpu_usage": {
+      "warning": 70,
+      "critical": 90
+    }
+  },
+  "alerting": {
+    "channels": [
+      {
+        "name": "email",
+        "type": "email",
+        "enabled": false,
+        "config": {
+          "smtp_server": "localhost",
+          "port": 587,
+          "recipients": ["admin@company.com"]
+        }
+      },
+      {
+        "name": "slack",
+        "type": "webhook", 
+        "enabled": false,
+        "config": {
+          "webhook_url": "https://hooks.slack.com/services/..."
+        }
+      },
+      {
+        "name": "dashboard",
+        "type": "internal",
+        "enabled": true,
+        "config": {}
+      }
+    ],
+    "rules": [
+      {
+        "name": "Service Down",
+        "condition": "health_status == 'unhealthy'",
+        "severity": "critical",
+        "cooldown": 300
+      },
+      {
+        "name": "High Response Time", 
+        "condition": "avg_response_time > 1000",
+        "severity": "warning",
+        "cooldown": 600
+      },
+      {
+        "name": "High Error Rate",
+        "condition": "error_rate > 5",
+        "severity": "critical",
+        "cooldown": 300
+      }
+    ]
+  }
+}
