@@ -258,14 +258,51 @@ def main():
     with col2:
         st.header("📊 Real-Time Metrics Dashboard")
         
-        # Auto-refresh every 3 seconds
-        if st.button("🔄 Refresh Metrics") or (datetime.now() - st.session_state.metrics_data['last_metrics_update']).seconds > 3:
+        # Auto-refresh toggle and manual refresh
+        auto_refresh = st.checkbox("🔄 Auto-refresh (every 3 seconds)", value=True)
+        
+        refresh_col1, refresh_col2 = st.columns([3, 1])
+        with refresh_col1:
+            if auto_refresh:
+                st.info("📊 Dashboard auto-refreshing...")
+        with refresh_col2:
+            manual_refresh = st.button("🔄 Refresh Now")
+        
+        # Trigger metrics collection
+        should_refresh = manual_refresh or (auto_refresh and (datetime.now() - st.session_state.metrics_data['last_metrics_update']).seconds > 3)
+        
+        if should_refresh:
             # Collect fresh metrics
             current_metrics = collect_system_metrics()
             
-            # Collect metrics for running services
+            # Collect metrics for running services and generate alerts
             for service_name in st.session_state.running_processes:
-                collect_service_metrics(service_name)
+                service_metrics = collect_service_metrics(service_name)
+                
+                # Generate alerts based on thresholds
+                if service_metrics:
+                    if service_metrics['cpu_usage'] > 80:
+                        generate_alert(service_name, 'resource', f"High CPU usage: {service_metrics['cpu_usage']:.1f}%", 'critical')
+                    elif service_metrics['cpu_usage'] > 60:
+                        generate_alert(service_name, 'resource', f"Elevated CPU usage: {service_metrics['cpu_usage']:.1f}%", 'warning')
+                    
+                    if service_metrics['response_time'] > 200:
+                        generate_alert(service_name, 'performance', f"Slow response time: {service_metrics['response_time']:.0f}ms", 'warning')
+                    
+                    if service_metrics['error_count'] > 2:
+                        generate_alert(service_name, 'reliability', f"Multiple errors detected: {service_metrics['error_count']}", 'critical')
+            
+            # System-level alerts
+            if current_metrics:
+                if current_metrics['health_score'] < 60:
+                    generate_alert('System', 'health', f"System health degraded: {current_metrics['health_score']:.1f}%", 'critical')
+                elif current_metrics['health_score'] < 80:
+                    generate_alert('System', 'health', f"System health warning: {current_metrics['health_score']:.1f}%", 'warning')
+        
+        # Auto-refresh the page if enabled
+        if auto_refresh:
+            time.sleep(1)  # Small delay to show the refresh status
+            st.rerun()
         
         # Service status summary
         total_services = len(services_config)
@@ -345,7 +382,67 @@ def main():
                 'Uptime': str(datetime.now() - service_info.get('start_time', datetime.now()))[:8] if 'start_time' in service_info else 'N/A'
             })
         
-        st.dataframe(service_data, use_container_width=True)
+        st.dataframe(service_data, width=0)
+        
+        # Per-Service Metrics
+        if any(service_name in st.session_state.metrics_data['service_metrics'] for service_name in st.session_state.running_processes):
+            st.markdown("### 🔍 Per-Service Metrics")
+            
+            # Service metrics tabs
+            service_tabs = st.tabs([f"📊 {svc}" for svc in st.session_state.running_processes.keys() if svc in st.session_state.metrics_data['service_metrics']])
+            
+            for idx, service_name in enumerate([svc for svc in st.session_state.running_processes.keys() if svc in st.session_state.metrics_data['service_metrics']]):
+                with service_tabs[idx]:
+                    service_metrics = list(st.session_state.metrics_data['service_metrics'][service_name])
+                    
+                    if service_metrics:
+                        service_df = pd.DataFrame(service_metrics)
+                        
+                        # Service KPIs
+                        latest_metrics = service_metrics[-1]
+                        kpi_col1, kpi_col2, kpi_col3, kpi_col4 = st.columns(4)
+                        
+                        with kpi_col1:
+                            st.metric("CPU Usage", f"{latest_metrics['cpu_usage']:.1f}%")
+                        with kpi_col2:
+                            st.metric("Memory", f"{latest_metrics['memory_usage']:.1f}%")
+                        with kpi_col3:
+                            st.metric("Response Time", f"{latest_metrics['response_time']:.0f}ms")
+                        with kpi_col4:
+                            st.metric("Throughput", f"{latest_metrics['throughput']:.1f} req/s")
+                        
+                        # Service performance charts
+                        perf_col1, perf_col2 = st.columns(2)
+                        
+                        with perf_col1:
+                            st.caption("Resource Usage Over Time")
+                            resource_data = service_df[['timestamp', 'cpu_usage', 'memory_usage']].copy()
+                            resource_data.set_index('timestamp', inplace=True)
+                            st.line_chart(resource_data, height=200)
+                        
+                        with perf_col2:
+                            st.caption("Response Time & Throughput")
+                            perf_data = service_df[['timestamp', 'response_time', 'throughput']].copy()
+                            perf_data.set_index('timestamp', inplace=True)
+                            st.line_chart(perf_data, height=200)
+        
+        # System Alerts
+        if st.session_state.metrics_data['alerts']:
+            st.markdown("### 🚨 System Alerts")
+            
+            # Filter alerts by severity
+            critical_alerts = [a for a in st.session_state.metrics_data['alerts'] if a['severity'] == 'critical']
+            warning_alerts = [a for a in st.session_state.metrics_data['alerts'] if a['severity'] == 'warning']
+            
+            if critical_alerts:
+                st.error(f"🔴 {len(critical_alerts)} Critical Alert(s)")
+                for alert in critical_alerts[-3:]:  # Show last 3 critical
+                    st.error(f"**{alert['service']}**: {alert['message']} ({alert['timestamp'].strftime('%H:%M:%S')})")
+            
+            if warning_alerts:
+                st.warning(f"🟡 {len(warning_alerts)} Warning(s)")
+                for alert in warning_alerts[-2:]:  # Show last 2 warnings
+                    st.warning(f"**{alert['service']}**: {alert['message']} ({alert['timestamp'].strftime('%H:%M:%S')})")
         
         # Service navigation
         st.subheader("🔗 Service Navigation")
