@@ -7,12 +7,25 @@ import os
 import sys
 import requests
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 import threading
+import random
+import pandas as pd
+from collections import deque
 
 # Initialize session state for process tracking
 if 'running_processes' not in st.session_state:
     st.session_state.running_processes = {}
+
+# Initialize metrics collection system
+if 'metrics_data' not in st.session_state:
+    st.session_state.metrics_data = {
+        'system_metrics': deque(maxlen=100),  # Last 100 data points
+        'service_metrics': {},  # Per-service metrics
+        'alerts': [],
+        'system_health_score': 100.0,
+        'last_metrics_update': datetime.now()
+    }
 
 def start_service(service_name, script_path, port):
     """Start a microservice simulation"""
@@ -49,10 +62,105 @@ def check_service_health(port):
     """Check if a service is healthy"""
     try:
         # For simulation, randomly determine health status
-        import random
         return random.random() > 0.1  # 90% chance of being healthy
     except:
         return False
+
+def collect_system_metrics():
+    """Collect system-wide metrics"""
+    try:
+        timestamp = datetime.now()
+        
+        # Calculate system metrics
+        running_services = len([s for s in st.session_state.running_processes.values() if s.get('status') == 'running'])
+        total_services = len(st.session_state.running_processes)
+        
+        # Simulate system metrics
+        cpu_usage = random.uniform(10, 85)
+        memory_usage = random.uniform(30, 80)
+        network_io = random.uniform(100, 1000)  # MB/s
+        disk_io = random.uniform(10, 100)  # MB/s
+        
+        # Simulate request metrics
+        total_requests = random.randint(50, 200)
+        error_count = random.randint(0, max(1, int(total_requests * 0.05)))  # 0-5% error rate
+        avg_response_time = random.uniform(50, 300)  # ms
+        
+        # Calculate health score
+        health_factors = [
+            (100 - cpu_usage) * 0.3,  # CPU health
+            (100 - memory_usage) * 0.2,  # Memory health
+            (100 - (error_count / max(total_requests, 1) * 100)) * 0.3,  # Error rate health
+            (max(0, 300 - avg_response_time) / 300 * 100) * 0.2  # Response time health
+        ]
+        health_score = sum(health_factors)
+        
+        metrics_point = {
+            'timestamp': timestamp,
+            'cpu_usage': cpu_usage,
+            'memory_usage': memory_usage,
+            'network_io': network_io,
+            'disk_io': disk_io,
+            'total_requests': total_requests,
+            'error_count': error_count,
+            'avg_response_time': avg_response_time,
+            'running_services': running_services,
+            'health_score': health_score
+        }
+        
+        # Add to metrics history
+        st.session_state.metrics_data['system_metrics'].append(metrics_point)
+        st.session_state.metrics_data['system_health_score'] = health_score
+        st.session_state.metrics_data['last_metrics_update'] = timestamp
+        
+        return metrics_point
+        
+    except Exception as e:
+        st.error(f"Error collecting metrics: {str(e)}")
+        return None
+
+def collect_service_metrics(service_name):
+    """Collect metrics for a specific service"""
+    if service_name not in st.session_state.running_processes:
+        return None
+    
+    if service_name not in st.session_state.metrics_data['service_metrics']:
+        st.session_state.metrics_data['service_metrics'][service_name] = deque(maxlen=50)
+    
+    # Simulate service-specific metrics
+    service_metrics = {
+        'timestamp': datetime.now(),
+        'cpu_usage': random.uniform(5, 70),
+        'memory_usage': random.uniform(20, 60),
+        'request_count': random.randint(10, 50),
+        'error_count': random.randint(0, 3),
+        'response_time': random.uniform(30, 250),
+        'active_connections': random.randint(1, 20),
+        'throughput': random.uniform(10, 100)  # requests/second
+    }
+    
+    st.session_state.metrics_data['service_metrics'][service_name].append(service_metrics)
+    return service_metrics
+
+def generate_alert(service_name, metric_type, message, severity='warning'):
+    """Generate a system alert"""
+    alert = {
+        'id': f"alert_{len(st.session_state.metrics_data['alerts'])}",
+        'timestamp': datetime.now(),
+        'service': service_name,
+        'type': metric_type,
+        'message': message,
+        'severity': severity,
+        'acknowledged': False
+    }
+    
+    st.session_state.metrics_data['alerts'].append(alert)
+    
+    # Keep only last 50 alerts
+    if len(st.session_state.metrics_data['alerts']) > 50:
+        st.session_state.metrics_data['alerts'] = st.session_state.metrics_data['alerts'][-50:]
+    
+    return alert
 
 def main():
     st.set_page_config(
