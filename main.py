@@ -256,15 +256,24 @@ def main():
                 st.rerun()
     
     with col2:
-        st.header("📊 System Overview")
+        st.header("📊 Real-Time Metrics Dashboard")
+        
+        # Auto-refresh every 3 seconds
+        if st.button("🔄 Refresh Metrics") or (datetime.now() - st.session_state.metrics_data['last_metrics_update']).seconds > 3:
+            # Collect fresh metrics
+            current_metrics = collect_system_metrics()
+            
+            # Collect metrics for running services
+            for service_name in st.session_state.running_processes:
+                collect_service_metrics(service_name)
         
         # Service status summary
         total_services = len(services_config)
         running_services = len([s for s in st.session_state.running_processes.values() if s.get('status') == 'running'])
         starting_services = len([s for s in st.session_state.running_processes.values() if s.get('status') == 'starting'])
         
-        # Metrics
-        metric_col1, metric_col2, metric_col3 = st.columns(3)
+        # Top-level metrics with health score
+        metric_col1, metric_col2, metric_col3, metric_col4 = st.columns(4)
         
         with metric_col1:
             st.metric("Total Services", total_services)
@@ -274,6 +283,54 @@ def main():
         
         with metric_col3:
             st.metric("Starting Services", starting_services)
+            
+        with metric_col4:
+            health_score = st.session_state.metrics_data['system_health_score']
+            st.metric("System Health", f"{health_score:.1f}%", 
+                     delta=f"{'🟢' if health_score > 80 else '🟡' if health_score > 60 else '🔴'}")
+        
+        # Real-time charts
+        if len(st.session_state.metrics_data['system_metrics']) > 0:
+            st.markdown("### 📈 Live System Metrics")
+            
+            # Create DataFrame for charts
+            metrics_df = pd.DataFrame(list(st.session_state.metrics_data['system_metrics']))
+            
+            # System resource charts
+            chart_col1, chart_col2 = st.columns(2)
+            
+            with chart_col1:
+                st.subheader("🖥️ CPU & Memory Usage")
+                resource_chart_data = metrics_df[['timestamp', 'cpu_usage', 'memory_usage']].copy()
+                resource_chart_data.set_index('timestamp', inplace=True)
+                st.line_chart(resource_chart_data, width=400, height=250)
+            
+            with chart_col2:
+                st.subheader("📡 Network & Disk I/O")
+                io_chart_data = metrics_df[['timestamp', 'network_io', 'disk_io']].copy()
+                io_chart_data.set_index('timestamp', inplace=True)
+                st.line_chart(io_chart_data, width=400, height=250)
+            
+            # Request metrics charts
+            chart_col3, chart_col4 = st.columns(2)
+            
+            with chart_col3:
+                st.subheader("📊 Request Volume & Errors")
+                request_chart_data = metrics_df[['timestamp', 'total_requests', 'error_count']].copy()
+                request_chart_data.set_index('timestamp', inplace=True)
+                st.line_chart(request_chart_data, width=400, height=250)
+            
+            with chart_col4:
+                st.subheader("⚡ Response Times")
+                response_chart_data = metrics_df[['timestamp', 'avg_response_time']].copy()
+                response_chart_data.set_index('timestamp', inplace=True)
+                st.line_chart(response_chart_data, width=400, height=250)
+            
+            # Health score trend
+            st.subheader("💚 System Health Score Over Time")
+            health_chart_data = metrics_df[['timestamp', 'health_score']].copy()
+            health_chart_data.set_index('timestamp', inplace=True)
+            st.line_chart(health_chart_data, width=0, height=200)
         
         # Service details table
         st.subheader("📋 Service Details")
